@@ -1,0 +1,21 @@
+services:
+  server:
+    build: ./server
+    restart: always
+    volumes:
+      - ./server/data:/app/data
+
+  client:
+    build: ./client
+    restart: always
+
+  nginx:
+    image: nginx:alpine
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf
+    depends_on:
+      - server
+      - client
+    restart: always
