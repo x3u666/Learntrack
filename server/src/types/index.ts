@@ -200,6 +200,7 @@ export interface ApiError {
 // Статус доступности задания (GET /tasks/:id/status)
 export interface TaskAvailability {
   canComplete: boolean;
-  reason: string | null; // null если доступно
+  reason: string | null;       // null если доступно
   skippedTaskId: number | null; // id долга, если заблокировано
+  alreadyDone: boolean;        // true если уже завершено/пропущено
 }

@@ -113,6 +113,7 @@ export interface Achievement {
 export interface AchievementDef {
   key: string
   label: string
+  description: string
   unlocked: boolean
   unlocked_at: string | null
 }
@@ -213,4 +214,91 @@ export interface ApiResponse<T> {
 export interface ApiError {
   error: string
   details?: unknown
+}
+
+// ─── Session ─────────────────────────────────────────────────
+
+export interface SessionPause {
+  start: string
+  end: string | null
+}
+
+export interface Session {
+  id: number
+  roadmap_id: number | null
+  started_at: string
+  ended_at: string | null
+  pauses: SessionPause[]
+  net_duration_sec: number | null
+}
+
+export interface TaskAvailability {
+  canComplete: boolean
+  reason: string | null
+  skippedTaskId: number | null
+  alreadyDone: boolean
+}
+// ─── Stats activity & roadmap ─────────────────────────────────
+
+export interface ActivityDay {
+  date: string
+  tasks_done: number
+  session_sec: number
+}
+
+export interface DifficultyCount {
+  difficulty: string
+  cnt: number
+}
+
+export interface ActivityData {
+  days: ActivityDay[]
+  difficulty_distribution: DifficultyCount[]
+}
+
+export interface ChapterProgressItem {
+  chapter_id: number
+  chapter_title: string
+  order_index: number
+  total_tasks: number
+  completed_tasks: number
+  skipped_tasks: number
+}
+
+export interface RoadmapStatsData {
+  roadmap_id: number
+  roadmap_title: string
+  total_tasks: number
+  completed_tasks: number
+  skipped_tasks: number
+  total_session_sec: number
+  chapters: ChapterProgressItem[]
+}
+
+// ─── Dashboard ────────────────────────────────────────────────
+
+export interface DashboardNextTask {
+  id: number
+  title: string
+  type: string
+  xp_reward: number
+  chapter_title: string
+  roadmap_id: number
+  roadmap_title: string
+}
+
+export interface DashboardDebt {
+  id: number
+  title: string
+  roadmap_id: number
+}
+
+export interface DashboardData {
+  stats: UserStats
+  streak_calendar: StreakDay[]
+  next_task: DashboardNextTask | null
+  debt: DashboardDebt | null
+  xp_this_week: number
+  tasks_this_week: number
+  session_sec_this_week: number
 }

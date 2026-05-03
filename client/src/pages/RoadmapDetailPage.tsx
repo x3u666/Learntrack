@@ -5,6 +5,8 @@ import { useChapterMutations } from '../hooks/useRoadmapMutations'
 import { Button } from '../components/ui/button'
 import { cn } from '../lib/utils'
 import type { ChapterWithTasks, TaskWithStatus, CreateChapterDto, UpdateChapterDto } from '../types'
+import Mascot from '../components/mascot/Mascot'
+import { useMascot } from '../hooks/useMascot'
 
 // ─── Прогресс-бар ─────────────────────────────────────────────
 
@@ -250,6 +252,13 @@ export default function RoadmapDetailPage() {
 
   const [showAddChapter, setShowAddChapter] = useState(false)
 
+  // ↓ useMascot перенесён СЮДА — до всех ранних return'ов
+  const chapters = currentRoadmap?.chapters ?? []
+  const hasDebt = chapters.some((ch) =>
+    ch.tasks.some((t) => t.status === 'skipped' || t.status === 'blocked')
+  )
+  const { mood, phrase } = useMascot({ hasDebt })
+
   useEffect(() => {
     if (roadmapId) fetchRoadmap(roadmapId)
     return () => clearCurrentRoadmap()
@@ -289,7 +298,9 @@ export default function RoadmapDetailPage() {
 
   if (!currentRoadmap) return null
 
-  const { chapters, total_tasks, completed_tasks } = currentRoadmap
+if (!currentRoadmap) return null
+
+  const { total_tasks, completed_tasks } = currentRoadmap  
 
   return (
     <div className="max-w-2xl mx-auto px-6 py-8 flex flex-col gap-6">
@@ -329,6 +340,9 @@ export default function RoadmapDetailPage() {
 
         {/* Общий прогресс */}
         <ProgressBar value={completed_tasks} max={total_tasks} />
+        <div className="flex justify-end">
+          <Mascot mood={mood} phrase={phrase} size={60} />
+        </div>
       </div>
 
       {/* Форма добавления главы */}

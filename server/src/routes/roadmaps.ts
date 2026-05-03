@@ -10,6 +10,7 @@ router.patch('/:id',                   roadmapController.update)
 router.delete('/:id',                  roadmapController.remove)
 router.post('/:id/archive',            roadmapController.archive)
 router.post('/:id/restore',            roadmapController.restore)
-router.post('/:id/reorder-chapters',   roadmapController.reorderChaptersHandler)
+router.post('/:id/reorder-chapters',   roadmapController.reorderChaptersHandler)  // основной
+router.put('/reorder',                 roadmapController.reorderChaptersHandler)   // алиас по ТЗ
 
 export default router

@@ -162,6 +162,20 @@ export const taskQueries = {
   remove: db.prepare(`
     DELETE FROM tasks WHERE id = ?
   `),
+
+  // Первое пропущенное задание в роадмапе, которое идёт раньше taskId
+  // (по порядку глав и тасков). Используется для правила долга.
+  getFirstSkippedInRoadmap: db.prepare(`
+    SELECT t.id
+    FROM chapters c
+    JOIN tasks t ON t.chapter_id = c.id
+    JOIN task_completions tc ON tc.task_id = t.id
+    WHERE c.roadmap_id = ?
+      AND tc.status = 'skipped'
+      AND t.id != ?
+    ORDER BY c.order_index ASC, t.order_index ASC
+    LIMIT 1
+  `),
 }
 
 // ─── Task Completions ─────────────────────────────────────────
@@ -228,6 +242,12 @@ export const statsQueries = {
   updateLevel: db.prepare(`
     UPDATE user_stats SET level = ? WHERE id = 1
   `),
+
+  afterSessionEnd: db.prepare(`
+    UPDATE user_stats
+    SET total_session_sec = total_session_sec + ?
+    WHERE id = 1
+  `),
 }
 
 // ─── Streaks ──────────────────────────────────────────────────
@@ -269,6 +289,94 @@ export const achievementQueries = {
   `),
 }
 
+// ─── Achievement helpers ──────────────────────────────────────
+
+export const achievementHelperQueries = {
+  // Есть ли хотя бы одна завершённая глава (все таски completed)
+  hasCompletedChapter: db.prepare(`
+    SELECT COUNT(*) AS cnt
+    FROM chapters c
+    WHERE (
+      SELECT COUNT(*) FROM tasks t WHERE t.chapter_id = c.id
+    ) > 0
+    AND (
+      SELECT COUNT(*) FROM tasks t WHERE t.chapter_id = c.id
+    ) = (
+      SELECT COUNT(*) FROM tasks t
+      JOIN task_completions tc ON tc.task_id = t.id
+      WHERE t.chapter_id = c.id AND tc.status = 'completed'
+    )
+  `),
+
+  // Есть ли хотя бы один завершённый роадмап (все главы завершены)
+  hasCompletedRoadmap: db.prepare(`
+    SELECT COUNT(*) AS cnt
+    FROM roadmaps r
+    WHERE (
+      SELECT COUNT(*) FROM chapters c WHERE c.roadmap_id = r.id
+    ) > 0
+    AND (
+      SELECT COUNT(*) FROM tasks t
+      JOIN chapters c ON t.chapter_id = c.id
+      WHERE c.roadmap_id = r.id
+    ) > 0
+    AND (
+      SELECT COUNT(*) FROM tasks t
+      JOIN chapters c ON t.chapter_id = c.id
+      WHERE c.roadmap_id = r.id
+    ) = (
+      SELECT COUNT(*) FROM tasks t
+      JOIN chapters c ON t.chapter_id = c.id
+      JOIN task_completions tc ON tc.task_id = t.id
+      WHERE c.roadmap_id = r.id AND tc.status = 'completed'
+    )
+  `),
+
+  // Выполнено ли 5+ заданий за один календарный день
+  hasSpeedRun: db.prepare(`
+    SELECT COUNT(*) AS cnt
+    FROM (
+      SELECT DATE(completed_at) AS day, COUNT(*) AS done
+      FROM task_completions
+      WHERE status = 'completed'
+      GROUP BY DATE(completed_at)
+      HAVING done >= 5
+    )
+  `),
+
+  // 3+ заданий подряд с оценкой 'hard'
+  hasHardWorker: db.prepare(`
+    SELECT COUNT(*) AS cnt
+    FROM (
+      SELECT id, difficulty,
+             ROW_NUMBER() OVER (ORDER BY completed_at) -
+             ROW_NUMBER() OVER (PARTITION BY difficulty ORDER BY completed_at) AS grp
+      FROM task_completions
+      WHERE status = 'completed'
+    ) sub
+    WHERE difficulty = 'hard'
+    GROUP BY grp
+    HAVING COUNT(*) >= 3
+  `),
+
+  // Заметки к 10+ заданиям
+  hasNoteTaker: db.prepare(`
+    SELECT COUNT(*) AS cnt
+    FROM task_completions
+    WHERE status = 'completed'
+      AND note IS NOT NULL
+      AND TRIM(note) != ''
+  `),
+
+  // Нет ни одного skipped за последние 7 дней
+  hasNoDebt: db.prepare(`
+    SELECT COUNT(*) AS cnt
+    FROM task_completions
+    WHERE status = 'skipped'
+      AND completed_at >= DATE('now', '-7 days')
+  `),
+}
+
 // ─── Sessions ─────────────────────────────────────────────────
 
 export const sessionQueries = {
@@ -276,6 +384,10 @@ export const sessionQueries = {
     SELECT * FROM sessions
     WHERE ended_at IS NULL
     LIMIT 1
+  `),
+
+    getById: db.prepare(`
+    SELECT * FROM sessions WHERE id = ?
   `),
 
   getByRoadmap: db.prepare(`
@@ -299,5 +411,127 @@ export const sessionQueries = {
 
   updatePauses: db.prepare(`
     UPDATE sessions SET pauses = ? WHERE id = ?
+  `),
+
+  getAll: db.prepare(`
+    SELECT * FROM sessions ORDER BY started_at DESC
+  `), 
+}
+
+// ─── Activity / Roadmap stats ─────────────────────────────────
+
+export const activityQueries = {
+  // Активность по дням для графиков (последние N дней через bind)
+  // Используем getLast30Days из streakQueries, плюс вот этот для произвольного числа дней
+  getLastNDays: db.prepare(`
+    SELECT date, tasks_done, session_sec
+    FROM streaks
+    ORDER BY date DESC
+    LIMIT ?
+  `),
+
+  // Распределение сложности выполненных заданий
+  difficultyDistribution: db.prepare(`
+    SELECT difficulty, COUNT(*) AS cnt
+    FROM task_completions
+    WHERE status = 'completed' AND difficulty IS NOT NULL
+    GROUP BY difficulty
+  `),
+
+  // Прогресс роадмапа: total / completed / skipped, разбивка по главам
+  roadmapProgress: db.prepare(`
+    SELECT
+      r.id           AS roadmap_id,
+      r.title        AS roadmap_title,
+      COUNT(t.id)    AS total_tasks,
+      COUNT(CASE WHEN tc.status = 'completed' THEN 1 END) AS completed_tasks,
+      COUNT(CASE WHEN tc.status = 'skipped'   THEN 1 END) AS skipped_tasks
+    FROM roadmaps r
+    LEFT JOIN chapters c ON c.roadmap_id = r.id
+    LEFT JOIN tasks t ON t.chapter_id = c.id
+    LEFT JOIN task_completions tc ON tc.task_id = t.id
+    WHERE r.id = ?
+    GROUP BY r.id
+  `),
+
+  // Прогресс по главам внутри роадмапа
+  chapterProgress: db.prepare(`
+    SELECT
+      c.id           AS chapter_id,
+      c.title        AS chapter_title,
+      c.order_index,
+      COUNT(t.id)    AS total_tasks,
+      COUNT(CASE WHEN tc.status = 'completed' THEN 1 END) AS completed_tasks,
+      COUNT(CASE WHEN tc.status = 'skipped'   THEN 1 END) AS skipped_tasks
+    FROM chapters c
+    LEFT JOIN tasks t ON t.chapter_id = c.id
+    LEFT JOIN task_completions tc ON tc.task_id = t.id
+    WHERE c.roadmap_id = ?
+    GROUP BY c.id
+    ORDER BY c.order_index ASC
+  `),
+
+  // Суммарное время сессий по роадмапу
+  roadmapSessionTime: db.prepare(`
+    SELECT COALESCE(SUM(net_duration_sec), 0) AS total_sec
+    FROM sessions
+    WHERE roadmap_id = ? AND ended_at IS NOT NULL
+  `),
+}
+
+// ─── Dashboard ────────────────────────────────────────────────
+export const dashboardQueries = {
+  // Следующее невыполненное задание (первое not_started без долга)
+  getNextTask: db.prepare(`
+    SELECT t.id, t.title, t.type, t.xp_reward,
+           c.title as chapter_title, r.id as roadmap_id, r.title as roadmap_title
+    FROM tasks t
+    JOIN chapters c ON t.chapter_id = c.id
+    JOIN roadmaps r ON c.roadmap_id = r.id
+    WHERE r.is_active = 1
+      AND NOT EXISTS (
+        SELECT 1 FROM task_completions tc WHERE tc.task_id = t.id
+      )
+    ORDER BY r.id, c.order_index, t.order_index
+    LIMIT 1
+  `),
+
+  // Первое skipped задание (долг)
+  getFirstDebt: db.prepare(`
+    SELECT t.id, t.title, r.id as roadmap_id
+    FROM tasks t
+    JOIN chapters c ON t.chapter_id = c.id
+    JOIN roadmaps r ON c.roadmap_id = r.id
+    JOIN task_completions tc ON tc.task_id = t.id
+    WHERE tc.status = 'skipped' AND r.is_active = 1
+    ORDER BY r.id, c.order_index, t.order_index
+    LIMIT 1
+  `),
+
+  // XP и задания за последние 7 дней
+  getWeeklyStats: db.prepare(`
+    SELECT
+      COALESCE(SUM(s.tasks_done), 0) as tasks_this_week,
+      COALESCE(SUM(s.session_sec), 0) as session_sec_this_week
+    FROM streaks s
+    WHERE s.date >= date('now', '-6 days')
+  `),
+
+  getWeeklyXp: db.prepare(`
+    SELECT COALESCE(SUM(
+      CASE
+        WHEN t.type = 'practice' AND tc.difficulty = 'easy' THEN 15
+        WHEN t.type = 'practice' AND tc.difficulty = 'medium' THEN 25
+        WHEN t.type = 'practice' AND tc.difficulty = 'hard' THEN 40
+        WHEN t.type = 'theory' AND tc.difficulty = 'easy' THEN 8
+        WHEN t.type = 'theory' AND tc.difficulty = 'medium' THEN 12
+        WHEN t.type = 'theory' AND tc.difficulty = 'hard' THEN 18
+        ELSE 10
+      END
+    ), 0) as xp_this_week
+    FROM task_completions tc
+    JOIN tasks t ON t.id = tc.task_id
+    WHERE tc.status = 'completed'
+      AND date(tc.completed_at) >= date('now', '-6 days')
   `),
 }

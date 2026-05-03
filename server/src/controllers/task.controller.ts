@@ -7,6 +7,7 @@ import { Request, Response } from 'express'
 import { z } from 'zod'
 import {
   getTaskWithStatus,
+  getTaskAvailability,
   createTask,
   updateTask,
   deleteTask,
@@ -90,6 +91,23 @@ export function detail(req: Request, res: Response): void {
   res.json({ data: task })
 }
 
+// GET /api/v1/tasks/:id/status
+export function status(req: Request, res: Response): void {
+  const id = parseId(req.params.id)
+  if (!id) {
+    res.status(400).json({ error: 'Некорректный id' })
+    return
+  }
+
+  const availability = getTaskAvailability(id)
+  if (!availability) {
+    res.status(404).json({ error: 'Задание не найдено' })
+    return
+  }
+
+  res.json({ data: availability })
+}
+
 // POST /api/v1/tasks
 export function create(req: Request, res: Response): void {
   const parsed = createSchema.safeParse(req.body)
@@ -153,6 +171,19 @@ export function complete(req: Request, res: Response): void {
   if (!id) {
     res.status(400).json({ error: 'Некорректный id' })
     return
+  }
+
+  const availability = getTaskAvailability(id)
+  if (availability) {
+    // Заблокировано долгом — возвращаем 403 со ссылкой на долг
+    if (!availability.canComplete && availability.skippedTaskId !== null) {
+      res.status(403).json({
+        error: availability.reason,
+        skipped_task_id: availability.skippedTaskId,
+      })
+      return
+    }
+    // Уже выполнено/пропущено — пропускаем блокировку, completeTask вернёт идемпотентный ответ
   }
 
   const parsed = completeSchema.safeParse(req.body)

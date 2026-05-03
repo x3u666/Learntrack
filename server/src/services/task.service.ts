@@ -20,14 +20,35 @@ import type {
   CreateTaskDto,
   UpdateTaskDto,
   CompleteTaskDto,
+  TaskAvailability,
 } from '../types'
 
 // ─── XP / Level helpers ───────────────────────────────────────
 
-// Формула уровня: level = floor(sqrt(total_xp / 100)) + 1
-// level 1 = 0 xp, level 2 = 100 xp, level 3 = 400 xp, level 4 = 900 xp
+// ─── XP таблица (тип × сложность) ────────────────────────────
+
+const XP_TABLE: Record<string, Record<string, number>> = {
+  practice: { easy: 15, medium: 25, hard: 40 },
+  theory:   { easy: 8,  medium: 12, hard: 18 },
+}
+
+function calcXp(type: string, difficulty: string): number {
+  return XP_TABLE[type]?.[difficulty] ?? 10
+}
+
+// Пороги уровней из ТЗ (раздел 8.2)
+// Индекс = номер уровня: 1=0 XP, 2=200 XP, 3=300 XP ... 10=1000 XP
+const LEVEL_THRESHOLDS = [0, 0, 200, 300, 400, 500, 600, 700, 800, 900, 1000]
+
 function calcLevel(totalXp: number): number {
-  return Math.floor(Math.sqrt(totalXp / 100)) + 1
+  let level = 1
+  for (let i = LEVEL_THRESHOLDS.length - 1; i >= 1; i--) {
+    if (totalXp >= LEVEL_THRESHOLDS[i]) {
+      level = i
+      break
+    }
+  }
+  return level
 }
 
 // ─── Streak helpers ───────────────────────────────────────────
@@ -203,7 +224,8 @@ export function completeTask(
   }
 
   const today = todayDate()
-
+  const xp = calcXp(task.type, dto.difficulty)
+  
   // Всё в одной транзакции — атомарно
   const transaction = db.transaction(() => {
     // 1. Записываем completion
@@ -216,7 +238,7 @@ export function completeTask(
     )
 
     // 2. Обновляем stats (XP + tasks_done + last_active_date)
-    statsQueries.afterTaskComplete.run(task.xp_reward, today)
+    statsQueries.afterTaskComplete.run(xp, today)
 
     // 3. Обновляем streak-запись дня
     streakQueries.upsert.run(today, 1, 0)
@@ -246,7 +268,7 @@ export function completeTask(
 
   return {
     completion,
-    xpGained: task.xp_reward,
+    xpGained: xp,
     newLevel,
     streakDay: today,
   }
@@ -266,9 +288,11 @@ export function undoTask(taskId: number): UndoTaskResult | null {
   const existing = completionQueries.getLatestByTask.get(taskId) as TaskCompletion | undefined
   if (!existing || existing.status !== 'completed') return null
 
+  const xpToRestore = calcXp(task.type, existing.difficulty ?? 'easy')
+
   const transaction = db.transaction(() => {
     completionQueries.removeByTask.run(taskId)
-    statsQueries.afterTaskUndo.run(task.xp_reward)
+    statsQueries.afterTaskUndo.run(xpToRestore)  // ← было task.xp_reward
   })
 
   transaction()
@@ -287,7 +311,7 @@ export function undoTask(taskId: number): UndoTaskResult | null {
   }
 
   return {
-    xpLost: task.xp_reward,
+    xpLost: xpToRestore,  
     newLevel,
   }
 }
@@ -319,4 +343,44 @@ export function skipTask(
   )
 
   return completionQueries.getLatestByTask.get(taskId) as TaskCompletion
+}
+
+// ─── Проверка доступности задания (правило долга) ─────────────
+
+export function getTaskAvailability(taskId: number): TaskAvailability | null {
+  const task = taskQueries.getById.get(taskId) as Task | undefined
+  if (!task) return null
+
+  // Уже имеет completion — сообщаем отдельным reason без skippedTaskId
+  const existing = completionQueries.getLatestByTask.get(taskId) as TaskCompletion | undefined
+  if (existing) {
+    return {
+      canComplete: false,
+      reason: existing.status === 'completed'
+        ? 'Задание уже выполнено'
+        : 'Задание уже пропущено',
+      skippedTaskId: null,
+      alreadyDone: true,
+    }
+  }
+
+  // Находим roadmap_id через главу
+  const chapter = chapterQueries.getById.get(task.chapter_id) as { roadmap_id: number } | undefined
+  if (!chapter) return null
+
+  // Ищем первое пропущенное задание в роадмапе (не это задание)
+  const skipped = taskQueries.getFirstSkippedInRoadmap.get(chapter.roadmap_id, taskId) as
+    | { id: number }
+    | undefined
+
+  if (skipped) {
+    return {
+      canComplete: false,
+      reason: 'Есть невыполненное пропущенное задание. Закройте долг, чтобы продолжить.',
+      skippedTaskId: skipped.id,
+      alreadyDone: false,
+    }
+  }
+
+  return { canComplete: true, reason: null, skippedTaskId: null, alreadyDone: false }
 }

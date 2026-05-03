@@ -71,3 +71,37 @@ export default defineConfig([
   },
 ])
 ```
+
+### Этап 3, пункт 2 — Система ачивок: страница + toast-уведомление
+
+**Новые файлы:**
+- `client/src/pages/AchievementsPage.tsx` — страница `/achievements`: прогресс-бар, секции «Получено» / «Не получено», карточки с эмодзи, датой получения и описанием условия
+- `client/src/components/AchievementToast.tsx` — всплывающее уведомление в правом нижнем углу при разблокировке ачивки: показывает по одной, с анимацией fade+slide, автоматически переключает если ачивок несколько
+
+**Обновлённые файлы:**
+- `client/src/pages/TaskPage.tsx` — подключён `AchievementToast`; ачивки убраны из `CompletePopup` (теперь только XP и уровень); исправлено нарушение Rules of Hooks — `useState` для `justCompleted`, `justCelebrated`, `toastAchievements` перенесены до всех ранних `return`
+- `client/src/App.tsx` — добавлен роут `/achievements`; убран неиспользуемый импорт `Navigate`
+- `client/src/components/Sidebar.tsx` — добавлен пункт навигации «🏆 Достижения»
+
+---
+
+### Этап 3, пункт 3 — Дашборд
+
+**Новые файлы:**
+- `client/src/pages/DashboardPage.tsx` — главный экран: 4 карточки статистики (стрик, XP за неделю, время за неделю, задания за неделю), блок активной сессии с таймером и кнопками, блок «Продолжить» (следующее задание или предупреждение о долге), блок крабика с уровнем и прогресс-баром XP, тепловая карта 3×10 последних 30 дней
+
+**Обновлённые файлы:**
+- `server/src/db/queries.ts` — добавлен `dashboardQueries`: `getNextTask`, `getFirstDebt`, `getWeeklyStats`, `getWeeklyXp`
+- `server/src/services/stats.service.ts` — добавлена функция `getDashboardData()`, интерфейсы `DashboardNextTask`, `DashboardDebt`, `DashboardData`
+- `server/src/controllers/stats.controller.ts` — добавлен хэндлер `dashboard` (`GET /stats/dashboard`)
+- `server/src/routes/stats.ts` — зарегистрирован `GET /dashboard` (первым, до остальных маршрутов)
+- `client/src/types/index.ts` — добавлены типы `DashboardNextTask`, `DashboardDebt`, `DashboardData`
+- `client/src/api/index.ts` — добавлен `statsApi.getDashboard()`
+- `client/src/App.tsx` — корневой маршрут `/` теперь рендерит `DashboardPage` вместо редиректа на `/roadmaps`
+- `client/src/components/Sidebar.tsx` — добавлен пункт навигации «🏠 Дашборд» первым в списке
+
+---
+
+## Следующий шаг
+
+Этап 4, пункт 1 — Страница статистики: тепловая карта, столбчатый и круговой графики, история сессий

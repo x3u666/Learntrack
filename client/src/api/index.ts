@@ -11,6 +11,8 @@ import type {
   Task,
   TaskWithStatus,
   TaskCompletion,
+  TaskAvailability,
+  Session,
   StatsResponse,
   AchievementDef,
   CompleteTaskResponse,
@@ -24,6 +26,9 @@ import type {
   CompleteTaskDto,
   ReorderItem,
   ApiResponse,
+  ActivityData,
+  RoadmapStatsData,
+  DashboardData,
 } from '../types'
 
 // ─── Base ─────────────────────────────────────────────────────
@@ -156,6 +161,10 @@ export const tasksApi = {
   skip(id: number, note?: string): Promise<TaskCompletion> {
     return request(`/tasks/${id}/skip`, { method: 'POST', ...json({ note }) })
   },
+
+  getStatus(id: number): Promise<TaskAvailability> {
+    return request(`/tasks/${id}/status`)
+  },
 }
 
 // ─── Stats ────────────────────────────────────────────────────
@@ -167,6 +176,47 @@ export const statsApi = {
 
   getAchievements(): Promise<AchievementDef[]> {
     return request('/stats/achievements')
+  },
+
+  getActivity(days = 30): Promise<ActivityData> {
+    return request(`/stats/activity?days=${days}`)
+  },
+
+  getRoadmapStats(id: number): Promise<RoadmapStatsData> {
+    return request(`/stats/roadmap/${id}`)
+  },
+
+  getDashboard(): Promise<DashboardData> {
+  return request('/stats/dashboard')
+  },
+
+}
+
+// ─── Sessions ─────────────────────────────────────────────────
+
+export const sessionsApi = {
+  getActive(): Promise<Session | null> {
+    return request('/sessions/active')
+  },
+
+  getAll(): Promise<Session[]> {
+    return request('/sessions')
+  },
+
+  start(roadmapId?: number | null): Promise<Session> {
+    return request('/sessions/start', { method: 'POST', ...json({ roadmap_id: roadmapId ?? null }) })
+  },
+
+  pause(id: number): Promise<Session> {
+    return request(`/sessions/${id}/pause`, { method: 'POST' })
+  },
+
+  resume(id: number): Promise<Session> {
+    return request(`/sessions/${id}/resume`, { method: 'POST' })
+  },
+
+  end(id: number): Promise<Session> {
+    return request(`/sessions/${id}/end`, { method: 'POST' })
   },
 }
 

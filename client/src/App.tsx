@@ -1,22 +1,28 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { BrowserRouter, Routes, Route } from 'react-router-dom'
 import { RoadmapProvider } from './context/RoadmapContext'
+import { SessionProvider } from './context/SessionContext'
 import Layout from './components/Layout'
 import RoadmapListPage from './pages/RoadmapListPage'
 import RoadmapDetailPage from './pages/RoadmapDetailPage'
 import TaskPage from './pages/TaskPage'
+import AchievementsPage from './pages/AchievementsPage'
+import DashboardPage from './pages/DashboardPage'
 
 export default function App() {
   return (
     <BrowserRouter>
       <RoadmapProvider>
-        <Routes>
-          <Route element={<Layout />}>
-            <Route index element={<Navigate to="/roadmaps" replace />} />
-            <Route path="/roadmaps" element={<RoadmapListPage />} />
-            <Route path="/roadmaps/:id" element={<RoadmapDetailPage />} />
-            <Route path="/tasks/:id" element={<TaskPage />} />
-          </Route>
-        </Routes>
+        <SessionProvider>
+          <Routes>
+            <Route element={<Layout />}>
+              <Route index element={<DashboardPage />} />
+              <Route path="/roadmaps" element={<RoadmapListPage />} />
+              <Route path="/roadmaps/:id" element={<RoadmapDetailPage />} />
+              <Route path="/tasks/:id" element={<TaskPage />} />
+              <Route path="/achievements" element={<AchievementsPage />} />
+            </Route>
+          </Routes>
+        </SessionProvider>
       </RoadmapProvider>
     </BrowserRouter>
   )

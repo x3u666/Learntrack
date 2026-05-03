@@ -5,6 +5,8 @@ import { useRoadmapMutations } from '../hooks/useRoadmapMutations'
 import { Button } from '../components/ui/button'
 import { cn } from '../lib/utils'
 import type { RoadmapWithProgress, CreateRoadmapDto } from '../types'
+import Mascot from '../components/mascot/Mascot'
+import { useMascot } from '../hooks/useMascot'
 
 // ─── Форма создания роадмапа ──────────────────────────────────
 
@@ -178,6 +180,7 @@ export default function RoadmapListPage() {
 
   const activeRoadmaps = roadmaps.filter((r) => r.is_active === 1)
   const archivedRoadmaps = roadmaps.filter((r) => r.is_active === 0)
+  const { mood, phrase } = useMascot()
 
   async function handleCreate(dto: CreateRoadmapDto) {
     const result = await createRoadmap(dto)
@@ -213,13 +216,16 @@ export default function RoadmapListPage() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <h1 className="font-mono text-lg font-semibold">Роадмапы</h1>
-        <Button
-          size="sm"
-          onClick={() => setShowCreateForm((v) => !v)}
-          disabled={loading}
-        >
-          {showCreateForm ? 'Отмена' : '+ Новый'}
-        </Button>
+        <div className="flex items-center gap-3">
+          <Mascot mood={mood} phrase={phrase} size={50} />
+          <Button
+            size="sm"
+            onClick={() => setShowCreateForm((v) => !v)}
+            disabled={loading}
+          >
+            {showCreateForm ? 'Отмена' : '+ Новый'}
+          </Button>
+        </div>
       </div>
 
       {/* Форма создания */}
