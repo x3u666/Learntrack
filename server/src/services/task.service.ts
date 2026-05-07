@@ -228,6 +228,9 @@ export function completeTask(
   
   // Всё в одной транзакции — атомарно
   const transaction = db.transaction(() => {
+    // 0. Если задание было пропущено — удаляем старый skipped
+    completionQueries.removeByTask.run(taskId)
+
     // 1. Записываем completion
     const result = completionQueries.create.run(
       taskId,
@@ -351,27 +354,26 @@ export function getTaskAvailability(taskId: number): TaskAvailability | null {
   const task = taskQueries.getById.get(taskId) as Task | undefined
   if (!task) return null
 
-  // Уже имеет completion — сообщаем отдельным reason без skippedTaskId
+  
   const existing = completionQueries.getLatestByTask.get(taskId) as TaskCompletion | undefined
-  if (existing) {
-    return {
-      canComplete: false,
-      reason: existing.status === 'completed'
-        ? 'Задание уже выполнено'
-        : 'Задание уже пропущено',
-      skippedTaskId: null,
-      alreadyDone: true,
+    if (existing?.status === 'completed') {
+      return {
+        canComplete: false,
+        reason: 'Задание уже выполнено',
+        skippedTaskId: null,
+        alreadyDone: true,
+      }
     }
-  }
+    // Если задание пропущено — оно выполнимо (закрытие долга), проверяем правило долга ниже
 
   // Находим roadmap_id через главу
   const chapter = chapterQueries.getById.get(task.chapter_id) as { roadmap_id: number } | undefined
   if (!chapter) return null
 
   // Ищем первое пропущенное задание в роадмапе (не это задание)
-  const skipped = taskQueries.getFirstSkippedInRoadmap.get(chapter.roadmap_id, taskId) as
-    | { id: number }
-    | undefined
+  const skipped = existing?.status === 'skipped'
+    ? taskQueries.getFirstSkippedInRoadmap.get(taskId, chapter.roadmap_id, taskId) as { id: number } | undefined
+    : taskQueries.getAnySkippedInRoadmap.get(chapter.roadmap_id, taskId) as { id: number } | undefined
 
   if (skipped) {
     return {

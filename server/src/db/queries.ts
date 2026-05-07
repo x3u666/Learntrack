@@ -163,9 +163,26 @@ export const taskQueries = {
     DELETE FROM tasks WHERE id = ?
   `),
 
-  // Первое пропущенное задание в роадмапе, которое идёт раньше taskId
-  // (по порядку глав и тасков). Используется для правила долга.
+
+// Первое пропущенное задание раньше taskId по порядку (для not_started заданий)
   getFirstSkippedInRoadmap: db.prepare(`
+    SELECT t.id
+    FROM chapters c
+    JOIN tasks t ON t.chapter_id = c.id
+    JOIN task_completions tc ON tc.task_id = t.id
+    JOIN tasks t2 ON t2.id = ?
+    JOIN chapters c2 ON c2.id = t2.chapter_id
+    WHERE c.roadmap_id = ?
+      AND tc.status = 'skipped'
+      AND t.id != ?
+      AND (c.order_index < c2.order_index
+        OR (c.order_index = c2.order_index AND t.order_index < t2.order_index))
+    ORDER BY c.order_index ASC, t.order_index ASC
+    LIMIT 1
+  `),
+
+  // Любое пропущенное задание в роадмапе (для not_started заданий)
+  getAnySkippedInRoadmap: db.prepare(`
     SELECT t.id
     FROM chapters c
     JOIN tasks t ON t.chapter_id = c.id
@@ -175,6 +192,7 @@ export const taskQueries = {
       AND t.id != ?
     ORDER BY c.order_index ASC, t.order_index ASC
     LIMIT 1
+    OFFSET 1
   `),
 }
 
@@ -344,19 +362,34 @@ export const achievementHelperQueries = {
     )
   `),
 
-  // 3+ заданий подряд с оценкой 'hard'
+    // 3+ заданий подряд с оценкой 'hard'
   hasHardWorker: db.prepare(`
     SELECT COUNT(*) AS cnt
     FROM (
-      SELECT id, difficulty,
-             ROW_NUMBER() OVER (ORDER BY completed_at) -
-             ROW_NUMBER() OVER (PARTITION BY difficulty ORDER BY completed_at) AS grp
-      FROM task_completions
-      WHERE status = 'completed'
-    ) sub
-    WHERE difficulty = 'hard'
-    GROUP BY grp
-    HAVING COUNT(*) >= 3
+      SELECT tc1.id
+      FROM task_completions tc1
+      WHERE tc1.status = 'completed'
+        AND tc1.difficulty = 'hard'
+        AND (
+          SELECT COUNT(*) FROM task_completions tc2
+          WHERE tc2.status = 'completed'
+            AND tc2.difficulty = 'hard'
+            AND tc2.completed_at <= tc1.completed_at
+        ) >= 3
+        AND NOT EXISTS (
+          SELECT 1 FROM task_completions tc3
+          WHERE tc3.status = 'completed'
+            AND tc3.difficulty != 'hard'
+            AND tc3.completed_at > (
+              SELECT MAX(tc4.completed_at) FROM task_completions tc4
+              WHERE tc4.status = 'completed'
+                AND tc4.difficulty = 'hard'
+                AND tc4.completed_at < tc1.completed_at
+            )
+            AND tc3.completed_at < tc1.completed_at
+        )
+      LIMIT 1
+    )
   `),
 
   // Заметки к 10+ заданиям
@@ -414,8 +447,13 @@ export const sessionQueries = {
   `),
 
   getAll: db.prepare(`
-    SELECT * FROM sessions ORDER BY started_at DESC
-  `), 
+    SELECT s.*, r.title as roadmap_title
+    FROM sessions s
+    LEFT JOIN roadmaps r ON s.roadmap_id = r.id
+    WHERE s.ended_at IS NOT NULL
+    ORDER BY s.started_at DESC
+    LIMIT 50
+  `),
 }
 
 // ─── Activity / Roadmap stats ─────────────────────────────────

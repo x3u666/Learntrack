@@ -7,6 +7,8 @@ import RoadmapDetailPage from './pages/RoadmapDetailPage'
 import TaskPage from './pages/TaskPage'
 import AchievementsPage from './pages/AchievementsPage'
 import DashboardPage from './pages/DashboardPage'
+import StatsPage from './pages/StatsPage'
+import RoadmapEditorPage from './pages/RoadmapEditorPage'
 
 export default function App() {
   return (
@@ -20,6 +22,9 @@ export default function App() {
               <Route path="/roadmaps/:id" element={<RoadmapDetailPage />} />
               <Route path="/tasks/:id" element={<TaskPage />} />
               <Route path="/achievements" element={<AchievementsPage />} />
+              <Route path="/stats" element={<StatsPage />} />
+              <Route path="/roadmaps/new" element={<RoadmapEditorPage />} />
+              <Route path="/roadmaps/:id/edit" element={<RoadmapEditorPage />} />
             </Route>
           </Routes>
         </SessionProvider>

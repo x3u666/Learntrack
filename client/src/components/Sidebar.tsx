@@ -76,6 +76,14 @@ export default function Sidebar({ open, onToggle }: SidebarProps) {
           onClick={() => navigate('/roadmaps')}
         />
 
+        <SidebarItem
+          open={open}
+          emoji="📊"
+          label="Статистика"
+          active={isActive('/stats')}
+          onClick={() => navigate('/stats')}
+        />
+
         {/* Добавить сюда: */}
         <SidebarItem
           open={open}

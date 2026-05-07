@@ -323,15 +323,23 @@ if (!currentRoadmap) return null
             </h1>
           </div>
 
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setShowAddChapter((v) => !v)}
-            disabled={chapterLoading}
-            className="shrink-0"
-          >
-            + Глава
-          </Button>
+          <div className="flex gap-2 shrink-0">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => navigate(`/roadmaps/${roadmapId}/edit`)}
+            >
+              ✏️ Редактировать
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setShowAddChapter((v) => !v)}
+              disabled={chapterLoading}
+            >
+              + Глава
+            </Button>
+          </div>
         </div>
 
         {currentRoadmap.description && (

@@ -171,9 +171,11 @@ export default function TaskPage() {
   }
 
   async function handleSkip() {
-    await skipTask(taskId, note.trim() || undefined)
-    setTask((prev) => prev ? { ...prev, status: 'skipped' } : prev)
-    setShowSkipConfirm(false)
+    const result = await skipTask(taskId, note.trim() || undefined)
+    if (result) {
+      setTask((prev) => prev ? { ...prev, status: 'skipped' } : prev)
+      setShowSkipConfirm(false)
+    }
   }
 
   function handlePopupClose() {
@@ -306,7 +308,7 @@ export default function TaskPage() {
         )}
 
         {/* Форма выполнения */}
-        {!isCompleted && !isSkipped && (
+        {!isCompleted && (
           <div className="flex flex-col gap-4 border border-border p-4">
             <div className="flex flex-col gap-2">
               <span className="text-xs font-mono text-muted-foreground uppercase tracking-wider">
@@ -344,6 +346,7 @@ export default function TaskPage() {
               >
                 {loading ? 'Сохранение...' : '✓ Выполнено'}
               </Button>
+            {!isSkipped && (
               <Button
                 variant="ghost"
                 size="sm"
@@ -352,6 +355,7 @@ export default function TaskPage() {
               >
                 Пропустить
               </Button>
+            )}
             </div>
 
             {showSkipConfirm && (

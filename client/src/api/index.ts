@@ -220,6 +220,14 @@ export const sessionsApi = {
   },
 }
 
+// ─── Import ───────────────────────────────────────────────────
+
+export const importApi = {
+  import(content: string, format: 'json' | 'markdown'): Promise<{ id: number }> {
+    return request('/import', { method: 'POST', ...json({ content, format }) })
+  },
+}
+
 // ─── Export error class для обработки в компонентах ──────────
 
 export { ApiError }

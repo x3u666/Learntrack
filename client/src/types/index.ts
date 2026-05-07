@@ -226,6 +226,7 @@ export interface SessionPause {
 export interface Session {
   id: number
   roadmap_id: number | null
+  roadmap_title?: string | null  // добавить
   started_at: string
   ended_at: string | null
   pauses: SessionPause[]

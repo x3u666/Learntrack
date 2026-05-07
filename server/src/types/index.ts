@@ -162,7 +162,8 @@ export interface Session {
 }
 
 export interface SessionWithPauses extends Omit<Session, 'pauses'> {
-  pauses: SessionPause[];
+  pauses: SessionPause[]
+  roadmap_title?: string | null
 }
 
 // ─── Stats ───────────────────────────────────────────────────
